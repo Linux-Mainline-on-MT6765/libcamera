@@ -958,6 +958,18 @@ public:
 };
 REGISTER_CAMERA_SENSOR_HELPER(CameraSensorHelperOv13858, "ov13858")
 
+class CameraSensorHelperS5k4h7yx : public CameraSensorHelper
+{
+public:
+	CameraSensorHelperS5k4h7yx()
+	{
+		blackLevel_ = 4096;
+		gain_ = AnalogueGainLinear{ 1, 0, 0, 32 };
+		exposureMargin_ = 4;
+	}
+};
+REGISTER_CAMERA_SENSOR_HELPER(CameraSensorHelperS5k4h7yx, "s5k4h7yx")
+
 class CameraSensorHelperVd55g1 : public CameraSensorHelper
 {
 public:
