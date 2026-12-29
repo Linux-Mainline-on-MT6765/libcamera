@@ -1253,8 +1253,8 @@ CameraConfiguration::Status SimpleCameraConfiguration::validate()
 			BayerFormat newBayerFmt = BayerFormat::fromPixelFormat(pipeConfig->captureFormat);
 			/* Only compare packed vs unpacked if both formats are Bayer */
 			if (curBayerFmt.isValid() && newBayerFmt.isValid()) {
-				curCfgPacked = curBayerFmt.packing == BayerFormat::Packing::CSI2;
-				newCfgPacked = newBayerFmt.packing == BayerFormat::Packing::CSI2;
+				curCfgPacked = (curBayerFmt.packing == BayerFormat::Packing::CSI2) || (curBayerFmt.packing == BayerFormat::Packing::MTISP);
+				newCfgPacked = (newBayerFmt.packing == BayerFormat::Packing::CSI2) || (newBayerFmt.packing == BayerFormat::Packing::MTISP);
 			}
 		}
 

@@ -65,6 +65,8 @@ namespace libcamera {
  * \brief Format uses PISP mode 1 compression
  * \var BayerFormat::Packing::PISP2
  * \brief Format uses PISP mode 2 compression
+ * \var BayerFormat::Packing::MTISP
+ * \brief Format uses MediaTek ISP packing
  */
 
 namespace {
@@ -176,6 +178,16 @@ const std::map<BayerFormat, Formats, BayerFormatComparator> bayerToFormat{
 		{ formats::GRBG_PISP_COMP1, V4L2PixelFormat(V4L2_PIX_FMT_PISP_COMP1_GRBG) } },
 	{ { BayerFormat::RGGB, 16, BayerFormat::Packing::PISP1 },
 		{ formats::RGGB_PISP_COMP1, V4L2PixelFormat(V4L2_PIX_FMT_PISP_COMP1_RGGB) } },
+// MTISP
+	{ { BayerFormat::BGGR, 10, BayerFormat::Packing::MTISP },
+		{ formats::SBGGR10_MTISP, V4L2PixelFormat(V4L2_PIX_FMT_MTISP_SBGGR10) } },
+	{ { BayerFormat::GBRG, 10, BayerFormat::Packing::MTISP },
+		{ formats::SGBRG10_MTISP, V4L2PixelFormat(V4L2_PIX_FMT_MTISP_SGBRG10) } },
+	{ { BayerFormat::GRBG, 10, BayerFormat::Packing::MTISP },
+		{ formats::SGRBG10_MTISP, V4L2PixelFormat(V4L2_PIX_FMT_MTISP_SGRBG10) } },
+	{ { BayerFormat::RGGB, 10, BayerFormat::Packing::MTISP },
+		{ formats::SRGGB10_MTISP, V4L2PixelFormat(V4L2_PIX_FMT_MTISP_SRGGB10) } },
+// MTISP
 	{ { BayerFormat::MONO, 8, BayerFormat::Packing::None },
 		{ formats::R8, V4L2PixelFormat(V4L2_PIX_FMT_GREY) } },
 	{ { BayerFormat::MONO, 10, BayerFormat::Packing::None },
@@ -327,6 +339,8 @@ std::ostream &operator<<(std::ostream &out, const BayerFormat &f)
 		out << "-PISP1";
 	else if (f.packing == BayerFormat::Packing::PISP2)
 		out << "-PISP2";
+	else if (f.packing == BayerFormat::Packing::MTISP)
+		out << "-MTISP";
 
 	return out;
 }

@@ -121,3 +121,14 @@
 
 #define PISP_FORMAT_MOD_COMPRESS_MODE1 fourcc_mod_code(RPI, 1)
 #define PISP_FORMAT_MOD_COMPRESS_MODE2 fourcc_mod_code(RPI, 2)
+
+/*
+ * MediaTek MTISP 10-bit packing layout
+ *
+ * Contiguous little-endian 40-bit stream packing four 10-bit pixels into
+ * 5 bytes with no gaps between samples.
+ *
+ * Uses MTK_FMT_MOD_10BIT_LAYOUT_LSBRASTER to avoid colliding with
+ * MIPI_FORMAT_MOD_CSI2_PACKED (which shares vendor ID 0x0b in this header).
+ */
+#define MTK_FORMAT_MOD_MTISP_PACKED fourcc_mod_code(MTK, 131072)

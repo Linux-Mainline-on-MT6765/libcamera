@@ -72,7 +72,8 @@ int DebayerEGL::getInputConfig(PixelFormat inputFormat, DebayerInputConfig &conf
 	}
 
 	if (bayerFormat.bitDepth == 10 &&
-	    bayerFormat.packing == BayerFormat::Packing::CSI2 &&
+	    (bayerFormat.packing == BayerFormat::Packing::CSI2 ||
+	     bayerFormat.packing == BayerFormat::Packing::MTISP) &&
 	    isStandardBayerOrder(bayerFormat.order)) {
 		config.bpp = 10;
 		config.patternSize.width = 4; /* 5 bytes per *4* pixels */
@@ -171,51 +172,41 @@ int DebayerEGL::initBayerShaders(PixelFormat inputFormat, PixelFormat outputForm
 	bytesPerPixel_ = 1;
 	shaderStridePixels_ = inputConfig_.stride;
 
-	switch (inputFormat) {
-	case libcamera::formats::SBGGR8:
-	case libcamera::formats::SBGGR10_CSI2P:
-	case libcamera::formats::SBGGR12_CSI2P:
+	const BayerFormat bayerFormat = BayerFormat::fromPixelFormat(inputFormat);
+
+	switch (bayerFormat.order) {
+	case BayerFormat::BGGR:
 		firstRed_x_ = 1.0;
 		firstRed_y_ = 1.0;
 		break;
-	case libcamera::formats::SGBRG8:
-	case libcamera::formats::SGBRG10_CSI2P:
-	case libcamera::formats::SGBRG12_CSI2P:
+	case BayerFormat::GBRG:
 		firstRed_x_ = 0.0;
 		firstRed_y_ = 1.0;
 		break;
-	case libcamera::formats::SGRBG8:
-	case libcamera::formats::SGRBG10_CSI2P:
-	case libcamera::formats::SGRBG12_CSI2P:
+	case BayerFormat::GRBG:
 		firstRed_x_ = 1.0;
 		firstRed_y_ = 0.0;
 		break;
-	case libcamera::formats::SRGGB8:
-	case libcamera::formats::SRGGB10_CSI2P:
-	case libcamera::formats::SRGGB12_CSI2P:
+	case BayerFormat::RGGB:
 		firstRed_x_ = 0.0;
 		firstRed_y_ = 0.0;
 		break;
 	default:
 		LOG(Debayer, Error) << "Unsupported input format";
 		return -EINVAL;
-	};
+	}
 
 	/* Shader selection */
-	switch (inputFormat) {
-	case libcamera::formats::SBGGR8:
-	case libcamera::formats::SGBRG8:
-	case libcamera::formats::SGRBG8:
-	case libcamera::formats::SRGGB8:
+	if (bayerFormat.bitDepth == 8 && bayerFormat.packing == BayerFormat::Packing::None) {
 		fragmentShaderData = bayer_unpacked_frag;
 		vertexShaderData = bayer_unpacked_vert;
-		break;
-	case libcamera::formats::SBGGR10_CSI2P:
-	case libcamera::formats::SGBRG10_CSI2P:
-	case libcamera::formats::SGRBG10_CSI2P:
-	case libcamera::formats::SRGGB10_CSI2P:
+	} else if (bayerFormat.bitDepth == 10 && bayerFormat.packing == BayerFormat::Packing::MTISP) {
+		fragmentShaderData = bayer_1x_mtisp10_frag;
+		vertexShaderData = identity_vert;
+		shaderStridePixels_ = width_;
+	} else if (bayerFormat.bitDepth == 10) {
 		egl_.pushEnv(shaderEnv, "#define RAW10P");
-		if (BayerFormat::fromPixelFormat(inputFormat).packing == BayerFormat::Packing::None) {
+		if (bayerFormat.packing == BayerFormat::Packing::None) {
 			fragmentShaderData = bayer_unpacked_frag;
 			vertexShaderData = bayer_unpacked_vert;
 			glFormat_ = GL_RG;
@@ -225,13 +216,9 @@ int DebayerEGL::initBayerShaders(PixelFormat inputFormat, PixelFormat outputForm
 			vertexShaderData = identity_vert;
 			shaderStridePixels_ = width_;
 		}
-		break;
-	case libcamera::formats::SBGGR12_CSI2P:
-	case libcamera::formats::SGBRG12_CSI2P:
-	case libcamera::formats::SGRBG12_CSI2P:
-	case libcamera::formats::SRGGB12_CSI2P:
+	} else if (bayerFormat.bitDepth == 12) {
 		egl_.pushEnv(shaderEnv, "#define RAW12P");
-		if (BayerFormat::fromPixelFormat(inputFormat).packing == BayerFormat::Packing::None) {
+		if (bayerFormat.packing == BayerFormat::Packing::None) {
 			fragmentShaderData = bayer_unpacked_frag;
 			vertexShaderData = bayer_unpacked_vert;
 			glFormat_ = GL_RG;
@@ -241,8 +228,10 @@ int DebayerEGL::initBayerShaders(PixelFormat inputFormat, PixelFormat outputForm
 			vertexShaderData = identity_vert;
 			shaderStridePixels_ = width_;
 		}
-		break;
-	};
+	} else {
+		LOG(Debayer, Error) << "Unsupported input format";
+		return -EINVAL;
+	}
 
 	if (egl_.compileVertexShader(vertexShaderId_, vertexShaderData,
 				     shaderEnv)) {

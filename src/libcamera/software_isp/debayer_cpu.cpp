@@ -352,6 +352,76 @@ void DebayerCpu::debayer10P_RGRG_BGR888(uint8_t *dst, const uint8_t *src[])
 	}
 }
 
+namespace {
+
+/*
+ * Unpack one line of MediaTek MTISP 10-bit packed Bayer data (contiguous
+ * little-endian 40-bit stream of four 10-bit samples per 5 bytes) into
+ * unpacked uint16_t pixels with mirrored border padding for debayer10_*.
+ */
+void unpackMtisp10Line(const uint8_t *src, uint16_t *dst, unsigned int width)
+{
+	const unsigned int groups = width / 4;
+	uint16_t *out = dst + 1;
+
+	for (unsigned int g = 0; g < groups; g++) {
+		const uint8_t b0 = src[0];
+		const uint8_t b1 = src[1];
+		const uint8_t b2 = src[2];
+		const uint8_t b3 = src[3];
+		const uint8_t b4 = src[4];
+
+		out[0] = b0 | ((b1 & 0x03) << 8);
+		out[1] = (b1 >> 2) | ((b2 & 0x0f) << 6);
+		out[2] = (b2 >> 4) | ((b3 & 0x3f) << 4);
+		out[3] = (b3 >> 6) | (static_cast<uint16_t>(b4) << 2);
+
+		src += 5;
+		out += 4;
+	}
+
+	/* Mirror edges so debayer10_* can safely index [-1] and [width + xShift_]. */
+	dst[0] = dst[1];
+	dst[width + 1] = dst[width];
+	dst[width + 2] = dst[width];
+}
+
+} /* namespace */
+
+template<bool addAlphaByte, bool ccmEnabled>
+void DebayerCpu::debayer10MTISP_BGBG_BGR888(uint8_t *dst, const uint8_t *src[])
+{
+	thread_local std::vector<uint16_t> bufs[3];
+	const unsigned int w = window_.width;
+	const uint8_t *unpacked[3];
+
+	for (unsigned int i = 0; i < 3; i++) {
+		if (bufs[i].size() < w + 3)
+			bufs[i].resize(w + 3);
+		unpackMtisp10Line(src[i], bufs[i].data(), w);
+		unpacked[i] = reinterpret_cast<const uint8_t *>(bufs[i].data() + 1);
+	}
+
+	debayer10_BGBG_BGR888<addAlphaByte, ccmEnabled>(dst, unpacked);
+}
+
+template<bool addAlphaByte, bool ccmEnabled>
+void DebayerCpu::debayer10MTISP_GRGR_BGR888(uint8_t *dst, const uint8_t *src[])
+{
+	thread_local std::vector<uint16_t> bufs[3];
+	const unsigned int w = window_.width;
+	const uint8_t *unpacked[3];
+
+	for (unsigned int i = 0; i < 3; i++) {
+		if (bufs[i].size() < w + 3)
+			bufs[i].resize(w + 3);
+		unpackMtisp10Line(src[i], bufs[i].data(), w);
+		unpacked[i] = reinterpret_cast<const uint8_t *>(bufs[i].data() + 1);
+	}
+
+	debayer10_GRGR_BGR888<addAlphaByte, ccmEnabled>(dst, unpacked);
+}
+
 template<bool addAlphaByte, bool ccmEnabled>
 void DebayerCpu::debayer12P_BGBG_BGR888(uint8_t *dst, const uint8_t *src[])
 {
@@ -451,7 +521,8 @@ int DebayerCpu::getInputConfig(PixelFormat inputFormat, DebayerInputConfig &conf
 	}
 
 	if (bayerFormat.bitDepth == 10 &&
-	    bayerFormat.packing == BayerFormat::Packing::CSI2 &&
+	    (bayerFormat.packing == BayerFormat::Packing::CSI2 ||
+	     bayerFormat.packing == BayerFormat::Packing::MTISP) &&
 	    isStandardBayerOrder(bayerFormat.order)) {
 		config.bpp = 10;
 		config.patternSize.width = 4; /* 5 bytes per *4* pixels */
@@ -597,6 +668,14 @@ int DebayerCpu::setDebayerFunctions(PixelFormat inputFormat,
 		default:
 			break;
 		}
+	}
+
+	if (bayerFormat.bitDepth == 10 &&
+	    bayerFormat.packing == BayerFormat::Packing::MTISP &&
+	    isStandardBayerOrder(bayerFormat.order)) {
+		SET_DEBAYER_METHODS(debayer10MTISP_BGBG_BGR888, debayer10MTISP_GRGR_BGR888)
+		setupStandardBayerOrder(bayerFormat.order);
+		return 0;
 	}
 
 	if (bayerFormat.bitDepth == 12 &&
